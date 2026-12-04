@@ -122,6 +122,14 @@
       title="In Next To Do Today listing"
     />
   </span>
+  } @if (task['inPriorToDo']) {
+  <span
+    style="margin: 0 -4px"
+    aria-label="In Prior To Do listing"
+    title="In Prior To Do listing"
+  >
+    &#128336;
+  </span>
   } @if (task['inTodayToDo']) {
   <span
     style="margin: 0 -4px"

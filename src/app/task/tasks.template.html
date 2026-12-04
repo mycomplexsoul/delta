@@ -910,7 +910,8 @@
         }"
         [ngStyle]="{
           'max-width': recordStyle(item.header, 'width'),
-          'max-height': recordStyle(item.header, 'height')
+          'max-height': recordStyle(item.header, 'height'),
+          'min-width': recordStyle(item.header, 'min-width'),
         }"
       >
         @for (t of item.tasks; track t.tsk_id; let i = $index) {
@@ -1024,6 +1025,14 @@
               alt="In Pinned To Do listing"
               title="In Pinned To Do listing"
             />
+          </span>
+          } @if (t.inPriorToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Prior To Do listing"
+            title="In Prior To Do listing"
+          >
+            &#128336;
           </span>
           } @if (t.inTodayToDo) {
           <span
@@ -1383,6 +1392,14 @@
           <span class="task-qualifier-icon task-qualifier-flag">&#9873;</span>
           } @if (t.tsk_qualifiers.indexOf('blocked') !== -1) {
           <span class="task-qualifier-icon">&#10006;</span>
+          } @if (t.inPriorToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Prior To Do listing"
+            title="In Prior To Do listing"
+          >
+            &#128336;
+          </span>
           } @if (t.inTodayToDo) {
           <span
             style="margin: 0 -4px"
@@ -1495,6 +1512,29 @@
           format="([H]h[m]m)"
           [value]="item.estimatedDuration"
         ></time-format>
+        <button
+          class="button-link no-underline"
+          style="margin-left: 8px"
+          (click)="viewTodayOptions = !viewTodayOptions"
+        >
+          <strong
+            >{{ viewTodayOptions ? 'Hide options' : 'Show options' }}</strong
+          >
+        </button>
+        <div
+          *ngIf="viewTodayOptions"
+          class="next-options"
+          style="margin-top: 8px; margin-bottom: 8px"
+        >
+          <button (click)="clearTodayTasks()">Clear listing</button>
+          <button
+            style="margin-left: 8px"
+            title="Move all tasks to Prior To Do"
+            (click)="moveTodayTasksToPrior()"
+          >
+            Move all to Prior To Do
+          </button>
+        </div>
       </div>
 
       @if (!options.optCollapseTodayTasks) {
@@ -1667,6 +1707,152 @@
     }
   </div>
 </div>
+} @if (priorTasks[0]?.tasks?.length) {
+<div id="priorToDoList">
+  <hr />
+  <div class="task-open-task-list-container">
+    @for (item of priorTasks; track item.tsk_id) {
+    <div class="task-record">
+      <div>
+        <button
+          class="button-link no-underline"
+          (click)="toggleOption('optCollapsePriorTasks')"
+        >
+          <span
+            style="margin: 0 -4px"
+            aria-label="Prior To Do listing"
+            title="Prior To Do listing"
+          >
+            &#128336;
+          </span>
+          <strong
+            >{{ options.optCollapsePriorTasks ? '+' : '-' }} Prior To Do</strong
+          >
+        </button>
+        | {{ item.tasks.length }}
+        <time-format
+          format="([H]h[m]m)"
+          [value]="item.estimatedDuration"
+        ></time-format>
+        <button
+          class="button-link no-underline"
+          style="margin-left: 8px"
+          (click)="viewPriorOptions = !viewPriorOptions"
+        >
+          <strong
+            >{{ viewPriorOptions ? 'Hide options' : 'Show options' }}</strong
+          >
+        </button>
+        <div
+          *ngIf="viewPriorOptions"
+          class="next-options"
+          style="margin-top: 8px; margin-bottom: 8px"
+        >
+          <button (click)="clearPriorTasks()">Clear listing</button>
+          <button
+            style="margin-left: 8px"
+            (click)="markAllPriorToDoAsDone()"
+            [disabled]="markAllPriorToDoAsDoneLoading"
+          >
+            Mark all as done
+          </button>
+          @if (markAllPriorToDoAsDoneLoading) {
+          <span
+            class="inline-loader"
+            aria-label="Loading"
+            title="Loading"
+          ></span>
+          }
+        </div>
+      </div>
+
+      @if (!options.optCollapsePriorTasks) {
+      <div [ngClass]="{ 'columns-3': priorTasks[0].tasks.length > 20 }">
+        @for (t of item.tasks; track t.tsk_id) {
+        <div id="{{ t.tsk_id }}" data-id="{{ t.tsk_id }}">
+          <input
+            type="checkbox"
+            id="{{ t.tsk_id }}"
+            (click)="taskCheckboxHandler(t, $event)"
+          />
+          <span
+            (click)="toggleTimeMode()"
+            class="clickable"
+            title="click to toggle timer mode"
+          >
+            {{ timers[t.tsk_id] ? "[" + timers[t.tsk_id].timerString + "]" : ""
+            }}
+          </span>
+          @if (t.tsk_qualifiers.indexOf('critical') !== -1) {
+          <span class="task-q-critical" title="Critical task">🔥</span>
+          } @if (t.tsk_qualifiers.indexOf('urgent') !== -1) {
+          <span class="task-qualifier-icon task-qualifier-urgent">&#33;</span>
+          } @if (t.tsk_qualifiers.indexOf('star') !== -1) {
+          <span class="task-qualifier-icon">&#9733;</span>
+          } @if (t.inPriorToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Prior To Do listing"
+            title="In Prior To Do listing"
+          >
+            &#128336;
+          </span>
+          } @if (t.inTodayToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Today To Do listing"
+            title="In Today To Do listing"
+          >
+            &#128680;
+          </span>
+          }
+          <span
+            contenteditable="true"
+            spellcheck="false"
+            (keyup)="taskEdit(t, $event)"
+            (keydown)="priorTaskKeyDown($event)"
+            [ngClass]="{
+              'task-done': t.tsk_ctg_status === this.taskStatus.CLOSED,
+              'task-in-process': t.tsk_ctg_in_process === 2,
+              'task-important': t.tsk_qualifiers.indexOf('important') !== -1,
+              'task-urgent': t.tsk_qualifiers.indexOf('urgent') !== -1,
+              'task-highlighted': t.tsk_qualifiers.indexOf('highlighted') !== -1,
+              'task-q-progressed': t.tsk_qualifiers.indexOf('progressed') !== -1,
+              'task-unexpected': t.tsk_qualifiers.indexOf('unexpected') !== -1,
+              'task-priority': t.tsk_qualifiers.indexOf('priority') !== -1
+            }"
+            (blur)="commandOnTask(t, $event)"
+            class="editable task-text"
+            >{{ t.tsk_name }}</span
+          >
+          <task-length-warning
+            [currentValue]="liveTextLengthByTask[t.tsk_id]?.text ?? t.tsk_name ?? ''"
+            [warningThreshold]="textLengthWarningThreshold"
+            [limit]="taskNameMaxLength"
+          ></task-length-warning>
+          &nbsp;<span
+            [attr.contenteditable]="options.optAllowToEditETA"
+            spellcheck="false"
+            (blur)="taskEstimatedDurationEdit(t, $event)"
+            [ngClass]="{ 'task-no-eta': t.tsk_estimated_duration === 0 }"
+            class="task-eta"
+            >{{ formatTime(t.tsk_estimated_duration * 60, "#h#m") }}</span
+          ><span> [{{ t.tsk_id_record }}] </span>
+          @if (t.tsk_tags) {
+          <span class="task-tags">
+            @for (tag of t.tsk_tags.split(' '); track tag) {
+            <span (click)="showTagStats(tag)" class="tag"> #{{ tag }} </span>
+            }
+          </span>
+          }
+        </div>
+        }
+      </div>
+      }
+    </div>
+    }
+  </div>
+</div>
 } @if (workTasks[0]?.tasks?.length) {
 <div id="workToDoList">
   <hr />
@@ -1788,6 +1974,14 @@
               alt="In Next To Do Today listing"
               title="In Next To Do Today listing"
             />
+          </span>
+          } @if (t.inPriorToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Prior To Do listing"
+            title="In Prior To Do listing"
+          >
+            &#128336;
           </span>
           } @if (t.inTodayToDo) {
           <span
@@ -1938,6 +2132,14 @@
               alt="In Next To Do Today listing"
               title="In Next To Do Today listing"
             />
+          </span>
+          } @if (t.inPriorToDo) {
+          <span
+            style="margin: 0 -4px"
+            aria-label="In Prior To Do listing"
+            title="In Prior To Do listing"
+          >
+            &#128336;
           </span>
           } @if (t.inTodayToDo) {
           <span

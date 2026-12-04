@@ -60,6 +60,8 @@ export class TasksComponent implements OnInit, OnDestroy {
   public viewReportsDayDistribution: boolean = false;
   public viewOptions: boolean = false;
   public viewNextOptions: boolean = false;
+  public viewTodayOptions: boolean = false;
+  public viewPriorOptions: boolean = false;
   public viewQualifierTotals: boolean = false;
   public viewETABeforeAdd: boolean = false;
   public viewAllFinishedToday: boolean = false;
@@ -72,6 +74,7 @@ export class TasksComponent implements OnInit, OnDestroy {
   public showBatchAdd: boolean = false;
   public load: boolean = true;
   public markAllNextToDoAsDoneLoading: boolean = false;
+  public markAllPriorToDoAsDoneLoading: boolean = false;
   public reports: any = {};
   public tagInfo: any = {};
   public options: any;
@@ -94,6 +97,7 @@ export class TasksComponent implements OnInit, OnDestroy {
     optCollapsePinnedTasks: false,
     optCollapseWorkTasks: false,
     optCollapseTodayTasks: false,
+    optCollapsePriorTasks: false,
     optCollapseReportsWeekDistribution: false,
     optCollapseReportsDayDistribution: false,
     optCollapseQualifiersTotals: false,
@@ -118,6 +122,7 @@ export class TasksComponent implements OnInit, OnDestroy {
   public pinnedTasks: any[];
   public workTasks: any[];
   public todayTasks: any[];
+  public priorTasks: any[];
   public focusedTask: {
     task: Task;
     element: HTMLElement;
@@ -361,6 +366,7 @@ export class TasksComponent implements OnInit, OnDestroy {
     this.pinnedTasks = [];
     this.workTasks = [];
     this.todayTasks = [];
+    this.priorTasks = [];
     this.updateState();
     this.fetchTasks();
     // this.services.tasksCore.computeComparisonData().then((data: any) => this.comparisonData = data);
@@ -510,7 +516,8 @@ export class TasksComponent implements OnInit, OnDestroy {
             ? this.isRecordPinned(t.tsk_id_record) ||
               t.inPinnedToDo ||
               t.inWorkToDo ||
-              t.inTodayToDo
+              t.inTodayToDo ||
+              t.inPriorToDo
             : true
         )
         .filter((t) =>
@@ -519,6 +526,7 @@ export class TasksComponent implements OnInit, OnDestroy {
               t.inPinnedToDo ||
               t.inWorkToDo ||
               t.inTodayToDo ||
+              t.inPriorToDo ||
               (t.tsk_qualifiers && t.tsk_qualifiers.includes("urgent")) ||
               (t.tsk_qualifiers && t.tsk_qualifiers.includes("critical")) ||
               t.tsk_ctg_in_process === 2
@@ -789,6 +797,7 @@ export class TasksComponent implements OnInit, OnDestroy {
       t["inPinnedToDo"] = false;
       t["inWorkToDo"] = false;
       t["inTodayToDo"] = false;
+      t["inPriorToDo"] = false;
     });
     if (this.pinnedTasks.length === 0) {
       this.pinnedTasks.push({
@@ -870,6 +879,47 @@ export class TasksComponent implements OnInit, OnDestroy {
           (e: any) => e.tsk_id === t.tsk_id
         );
         this.workTasks[0].tasks.splice(index, 1);
+      }
+    });
+
+    // Prior tasks
+    if (this.priorTasks.length === 0) {
+      this.priorTasks.push({
+        estimatedDuration: 0,
+        tasks: [],
+      });
+    } else {
+      this.priorTasks[0].tasks = [];
+    }
+    if (this.tasks.length && typeof window.localStorage !== "undefined") {
+      let priorTasksIds = JSON.parse(localStorage.getItem("PriorTasks") || "[]");
+      if (priorTasksIds) {
+        priorTasksIds.forEach((id: string) => {
+          let nt = this.tasks.find(
+            (e: any) =>
+              e.tsk_id === id && e.tsk_ctg_status === this.taskStatus.OPEN
+          );
+          if (nt) {
+            this.priorTasks[0].tasks.push(nt);
+            nt["inPriorToDo"] = true;
+          }
+        });
+        localStorage.setItem(
+          "PriorTasks",
+          JSON.stringify(this.priorTasks[0].tasks.map((e: any) => e.tsk_id))
+        );
+      }
+    }
+
+    this.priorTasks[0].estimatedDuration = 0;
+    this.priorTasks[0].tasks.forEach((t: any) => {
+      if (t.tsk_ctg_status === this.taskStatus.OPEN) {
+        this.priorTasks[0].estimatedDuration += t.tsk_estimated_duration * 60;
+      } else {
+        let index = this.priorTasks[0].tasks.findIndex(
+          (e: any) => e.tsk_id === t.tsk_id
+        );
+        this.priorTasks[0].tasks.splice(index, 1);
       }
     });
 
@@ -1204,6 +1254,10 @@ export class TasksComponent implements OnInit, OnDestroy {
       // detect 'x'
       this.toggleTodayToDo(t);
     }
+    if (event.altKey && event.key.toLowerCase() === "y") {
+      // detect 'y'
+      this.togglePriorToDo(t);
+    }
     if (event.altKey && event.keyCode == 84) {
       // detect 't'
       this.adjustTimeTracking(t, true);
@@ -1418,6 +1472,37 @@ export class TasksComponent implements OnInit, OnDestroy {
       if (parent.nextElementSibling && parent.nextElementSibling.id) {
         this.focusElement(
           `#todayToDoList #${parent.id} span.task-text[contenteditable=true]`
+        );
+      }
+    }
+    if (!event.altKey && event.keyCode == 38) {
+      this.taskJumpUp(parent, "span.task-text[contenteditable=true]");
+    }
+    if (!event.altKey && event.keyCode == 40) {
+      this.taskJumpDown(parent, "span.task-text[contenteditable=true]");
+    }
+  }
+
+  priorTaskKeyDown(event: KeyboardEvent) {
+    const parent = event.target["parentNode"];
+
+    if (event.altKey && event.keyCode == 38) {
+      this.taskMoveUp(parent, (t1, t2) =>
+        this.interchangePriorTaskOrder(t1, t2)
+      );
+      setTimeout(() => {
+        this.focusElement(
+          `#priorToDoList #${parent.id} span.task-text[contenteditable=true]`
+        );
+      }, 100);
+    }
+    if (event.altKey && event.keyCode == 40) {
+      this.taskMoveDown(parent, (t1, t2) =>
+        this.interchangePriorTaskOrder(t1, t2)
+      );
+      if (parent.nextElementSibling && parent.nextElementSibling.id) {
+        this.focusElement(
+          `#priorToDoList #${parent.id} span.task-text[contenteditable=true]`
         );
       }
     }
@@ -1676,6 +1761,24 @@ export class TasksComponent implements OnInit, OnDestroy {
     ];
 
     localStorage.setItem("TodayTasks", JSON.stringify(currentTodayTasks));
+  }
+
+  interchangePriorTaskOrder(tsk_id1: string, tsk_id2: string) {
+    let currentPriorTasks =
+      localStorage && JSON.parse(localStorage.getItem("PriorTasks") || "[]");
+
+    let index1 = currentPriorTasks.findIndex((e) => e === tsk_id1);
+    let index2 = currentPriorTasks.findIndex((e) => e === tsk_id2);
+    [currentPriorTasks[index1], currentPriorTasks[index2]] = [
+      currentPriorTasks[index2],
+      currentPriorTasks[index1],
+    ];
+    [this.priorTasks[0].tasks[index1], this.priorTasks[0].tasks[index2]] = [
+      this.priorTasks[0].tasks[index2],
+      this.priorTasks[0].tasks[index1],
+    ];
+
+    localStorage.setItem("PriorTasks", JSON.stringify(currentPriorTasks));
   }
 
   taskJumpUp(current: any, selector: string) {
@@ -2263,6 +2366,31 @@ export class TasksComponent implements OnInit, OnDestroy {
       }
     } finally {
       this.markAllNextToDoAsDoneLoading = false;
+    }
+  }
+
+  async markAllPriorToDoAsDone() {
+    if (!this.priorTasks || !this.priorTasks.length) {
+      return;
+    }
+
+    this.markAllPriorToDoAsDoneLoading = true;
+    try {
+      const tasksToMark = [...this.priorTasks[0].tasks];
+      for (const t of tasksToMark) {
+        if (t.tsk_ctg_status === this.taskStatus.CLOSED) {
+          continue;
+        }
+        this.markTaskAsDone(t, {
+          target: { checked: true },
+          shiftKey: false,
+        });
+        await new Promise((resolve) =>
+          setTimeout(resolve, this.delayOnUpdateState + 800)
+        );
+      }
+    } finally {
+      this.markAllPriorToDoAsDoneLoading = false;
     }
   }
 
@@ -3891,6 +4019,51 @@ export class TasksComponent implements OnInit, OnDestroy {
     );
   }
 
+  togglePriorToDo(t: any) {
+    let p = this.priorTasks[0].tasks;
+    let index = p.findIndex((e: any) => e.tsk_id === t.tsk_id);
+    if (index === -1) {
+      p.push(t);
+      this.priorTasks[0].estimatedDuration += t.tsk_estimated_duration * 60;
+      t["inPriorToDo"] = true;
+    } else {
+      p.splice(index, 1);
+      this.priorTasks[0].estimatedDuration -= t.tsk_estimated_duration * 60;
+      t["inPriorToDo"] = false;
+    }
+
+    localStorage.setItem(
+      "PriorTasks",
+      JSON.stringify(p.map((e: any) => e.tsk_id))
+    );
+  }
+
+  moveTodayTasksToPrior() {
+    const todayTasks = this.todayTasks[0].tasks;
+    const priorTasks = this.priorTasks[0].tasks;
+
+    todayTasks.forEach((t: any) => {
+      if (!priorTasks.some((priorTask: any) => priorTask.tsk_id === t.tsk_id)) {
+        priorTasks.push(t);
+        this.priorTasks[0].estimatedDuration += t.tsk_estimated_duration * 60;
+      }
+      t["inTodayToDo"] = false;
+      t["inPriorToDo"] = true;
+    });
+
+    this.todayTasks[0].tasks = [];
+    this.todayTasks[0].estimatedDuration = 0;
+
+    localStorage.setItem(
+      "TodayTasks",
+      JSON.stringify(this.todayTasks[0].tasks.map((t: any) => t.tsk_id))
+    );
+    localStorage.setItem(
+      "PriorTasks",
+      JSON.stringify(priorTasks.map((t: any) => t.tsk_id))
+    );
+  }
+
   setTaskNotes(task: any, event: KeyboardEvent) {
     const newNotes = event.target["value"];
 
@@ -4128,15 +4301,40 @@ export class TasksComponent implements OnInit, OnDestroy {
   }
 
   clearTodayTasks() {
-    this.todayTasks = [];
-    this.todayTasks.push({
-      estimatedDuration: 0,
-      tasks: [],
+    const remainingTasks = this.todayTasks[0].tasks.filter(
+      (t) => t.tsk_ctg_in_process === 2
+    );
+    this.todayTasks[0].tasks.forEach((t) => {
+      t["inTodayToDo"] = remainingTasks.some((rt) => rt.tsk_id === t.tsk_id);
     });
+    this.todayTasks[0].tasks = remainingTasks;
+    this.todayTasks[0].estimatedDuration = remainingTasks.reduce(
+      (duration, t) => duration + t.tsk_estimated_duration * 60,
+      0
+    );
 
     localStorage.setItem(
       "TodayTasks",
-      JSON.stringify(this.todayTasks[0].tasks.map((e: any) => e.tsk_id))
+      JSON.stringify(remainingTasks.map((e: any) => e.tsk_id))
+    );
+  }
+
+  clearPriorTasks() {
+    const remainingTasks = this.priorTasks[0].tasks.filter(
+      (t) => t.tsk_ctg_in_process === 2
+    );
+    this.priorTasks[0].tasks.forEach((t) => {
+      t["inPriorToDo"] = remainingTasks.some((rt) => rt.tsk_id === t.tsk_id);
+    });
+    this.priorTasks[0].tasks = remainingTasks;
+    this.priorTasks[0].estimatedDuration = remainingTasks.reduce(
+      (duration, t) => duration + t.tsk_estimated_duration * 60,
+      0
+    );
+
+    localStorage.setItem(
+      "PriorTasks",
+      JSON.stringify(remainingTasks.map((e: any) => e.tsk_id))
     );
   }
 
@@ -4216,8 +4414,7 @@ export class TasksComponent implements OnInit, OnDestroy {
 
     if (
       ((isPinned || this.options.optUseColumnsForRecords) &&
-        attribute === "height") ||
-      this.options.optGridLayout === "Grid Lanes"
+        attribute === "height")
     ) {
       return "initial";
     }
@@ -4229,6 +4426,11 @@ export class TasksComponent implements OnInit, OnDestroy {
           this.options.optRecordHeight !== this.defaultOptions.optRecordHeight
           ? this.options.optRecordWidth + "px"
           : this.defaultOptions.optRecordWidth;
+      }
+      case "min-width": {
+        return this.options.optHideScrollbarsInRecord
+          ? "initial"
+          : "100%";
       }
       case "height": {
         return this.options.optHideScrollbarsInRecord
