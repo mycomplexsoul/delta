@@ -771,6 +771,7 @@ link {
 
 #nextToDoTodayList .task-record,
 #todayToDoList .task-record,
+#priorToDoList .task-record,
 #workToDoList .task-record,
 #pinnedToDoTodayList .task-record {
   max-width: 100%;
