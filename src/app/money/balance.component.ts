@@ -5,6 +5,7 @@ import {
 } from "@angular/core";
 import { Title } from "@angular/platform-browser";
 import { Chart } from "chart.js";
+import ChartDataLabels from "chartjs-plugin-datalabels";
 
 // types
 import { Balance } from "../../crosscommon/entities/Balance";
@@ -70,7 +71,7 @@ const valueLabelPlugin = {
   },
 };
 
-Chart.register(valueLabelPlugin);
+Chart.register(valueLabelPlugin, ChartDataLabels);
 
 interface BudgetSummaryRow {
   categoryId: string;
@@ -121,6 +122,24 @@ export class BalanceComponent implements OnInit {
   public budgetTotals: Record<1 | 2, Omit<BudgetSummaryTotals, "difference">> = {
     1: { budget: 0, actual: 0 },
     2: { budget: 0, actual: 0 },
+  };
+  public selectedTrendCategoryIds: string[] = [];
+  public get selectedTrendCategories(): Category[] {
+    const selectedIds = new Set(this.selectedTrendCategoryIds);
+    return this.categories.filter((category) =>
+      selectedIds.has(category.mct_id)
+    );
+  }
+  public monthlyCategoryTrendChart: {
+    labels: string[];
+    data: number[];
+    averageData: number[];
+    averagePointRadii: number[];
+  } = {
+    labels: [],
+    data: [],
+    averageData: [],
+    averagePointRadii: [],
   };
   private allBudgetRows: BudgetSummaryRow[] = [];
   private selectedBudgetPeriodMovements: Movement[] = [];
@@ -332,6 +351,7 @@ export class BalanceComponent implements OnInit {
         movement.mov_ctg_status = Number(movement.mov_ctg_status);
         return movement;
       });
+      this.updateMonthlyCategoryTrend();
       this.updateBudgetSummary();
       this.monthlyTotals();
     });
@@ -354,6 +374,7 @@ export class BalanceComponent implements OnInit {
       ]);
       this.budgets = budgets;
       this.categories = categories;
+      this.updateMonthlyCategoryTrend();
       this.updateBudgetSummary();
     } catch (error) {
       this.notificationService.notify(
@@ -877,6 +898,7 @@ export class BalanceComponent implements OnInit {
 
   reloadBalance() {
     this.parseIterable();
+    this.updateMonthlyCategoryTrend();
     this.updateBudgetSummary();
     this.viewData.monthBalance = this.filterMonthBalance();
     this.viewData.balanceDistribution = this.balanceDistribution(
@@ -1104,6 +1126,68 @@ export class BalanceComponent implements OnInit {
 
     this.monthlyExpenseComparison();
     this.monthlyExpenseComparisonFood();
+  }
+
+  updateMonthlyCategoryTrend(): void {
+    const { year, month } = this.model;
+    if (!year || !month) {
+      this.monthlyCategoryTrendChart = {
+        labels: [],
+        data: [],
+        averageData: [],
+        averagePointRadii: [],
+      };
+      return;
+    }
+
+    const selectedCategoryIds = new Set(this.selectedTrendCategoryIds);
+    const monthCount = 18;
+    const months = Array.from({ length: monthCount }, (_, index) => {
+      const date = new Date(year, month - monthCount + 1 + index, 1);
+      return {
+        key: `${date.getFullYear()}-${date.getMonth()}`,
+        label: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+          2,
+          "0"
+        )}`,
+      };
+    });
+    const totalsByMonth = new Map(months.map(({ key }) => [key, 0]));
+
+    this.state.movementList.forEach((movement) => {
+      if (
+        Number(movement.mov_ctg_status) !== 1 ||
+        !selectedCategoryIds.has(String(movement.mov_id_category)) ||
+        (movement.mov_ctg_type !== 1 && movement.mov_ctg_type !== 2)
+      ) {
+        return;
+      }
+
+      const date = new Date(movement.mov_date);
+      if (!Number.isFinite(date.getTime())) {
+        return;
+      }
+      const key = `${date.getFullYear()}-${date.getMonth()}`;
+      if (totalsByMonth.has(key)) {
+        totalsByMonth.set(
+          key,
+          (totalsByMonth.get(key) || 0) +
+            this.absoluteValue(Number(movement.mov_amount) || 0)
+        );
+      }
+    });
+
+    const data = months.map(({ key }) => totalsByMonth.get(key) || 0);
+    const average =
+      data.reduce((total, amount) => total + amount, 0) / data.length;
+    this.monthlyCategoryTrendChart = {
+      labels: months.map(({ label }) => label),
+      data,
+      averageData: data.map(() => average),
+      averagePointRadii: data.map((_, index) =>
+        index === Math.floor(data.length / 2) ? 4 : 0
+      ),
+    };
   }
 
   parseModel(): { parsedYear: number; parsedMonth: number } {

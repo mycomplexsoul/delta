@@ -477,6 +477,49 @@
   </div>
   }
 
+  <section class="category-trend-panel">
+    <h3>Tendencia mensual por categoría</h3>
+    <label for="trendCategories">Categorías (puedes seleccionar varias)</label>
+    <select
+      id="trendCategories"
+      name="trendCategories"
+      multiple
+      size="12"
+      [(ngModel)]="selectedTrendCategoryIds"
+      (ngModelChange)="updateMonthlyCategoryTrend()"
+      [disabled]="categories.length === 0"
+    >
+      @for (category of categories; track category.mct_id) {
+      <option [ngValue]="category.mct_id">{{ category.mct_name }}</option>
+      }
+    </select>
+    @if (selectedTrendCategories.length) {
+    <ul
+      class="category-trend-selected-list"
+      aria-label="Categorías seleccionadas"
+    >
+      @for (category of selectedTrendCategories; track category.mct_id) {
+      <li>{{ category.mct_name }}</li>
+      }
+    </ul>
+    }
+    @if (selectedTrendCategoryIds.length) {
+    <div class="category-trend-chart">
+      <canvas
+        id="monthlyCategoryTrendChart"
+        baseChart
+        [datasets]="[{ data: monthlyCategoryTrendChart.data, label: 'Total mensual', borderColor: '#4c6ef5', backgroundColor: 'rgba(76,110,245,0.15)', tension: 0.2, fill: true }, { data: monthlyCategoryTrendChart.averageData, label: 'Promedio mensual', borderColor: '#e8590c', borderDash: [6, 4], pointRadius: monthlyCategoryTrendChart.averagePointRadii, pointHoverRadius: monthlyCategoryTrendChart.averagePointRadii, fill: false }]"
+        [labels]="monthlyCategoryTrendChart.labels"
+        [options]="{ responsive: true, maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: (ctx) => formatCurrency(ctx.parsed.y) } }, datalabels: { display: (context) => context.datasetIndex === 0 || (context.datasetIndex === 1 && context.dataIndex === 9), formatter: (value) => formatCurrency(value), align: 'top' } }, scales: { y: { beginAtZero: true } } }"
+        [type]="'line'"
+      >
+      </canvas>
+    </div>
+    } @else {
+    <p>Selecciona una o más categorías para ver su total mes con mes.</p>
+    }
+  </section>
+
   <canvas
     id="monthlyExpenseVsIncomeChart"
     baseChart

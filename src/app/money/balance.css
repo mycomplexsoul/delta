@@ -59,6 +59,43 @@
   height: 300px;
 }
 
+.category-trend-panel {
+  margin: 1.5rem 0;
+  width: 100%;
+}
+
+.category-trend-panel label,
+.category-trend-panel select {
+  display: block;
+}
+
+.category-trend-panel select {
+  min-width: 16rem;
+  max-width: 100%;
+  margin-top: 0.35rem;
+}
+
+.category-trend-selected-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.category-trend-chart {
+  width: 100%;
+  height: 300px;
+  margin-top: 1rem;
+}
+
+#monthlyCategoryTrendChart {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+}
+
 .capital-chart-note {
   margin-bottom: 0.5rem;
   font-size: 0.9rem;
